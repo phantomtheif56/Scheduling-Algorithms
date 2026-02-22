@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CPU Scheduling Simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#0a0e1a;--surface:#111827;--surface2:#1a2236;--border:#1e2d45;
+    --accent:#00e5ff;--accent2:#7c3aed;--accent3:#f59e0b;
+    --text:#e2e8f0;--text-muted:#64748b;
+    --success:#10b981;--danger:#ef4444;--idle:#374151;--radius:8px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;min-height:100vh;overflow-x:hidden}
+  body::before{content:'';position:fixed;inset:0;
+    background-image:linear-gradient(rgba(0,229,255,.03) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(0,229,255,.03) 1px,transparent 1px);
+    background-size:40px 40px;pointer-events:none;z-index:0}
+  .container{position:relative;z-index:1;max-width:1100px;margin:0 auto;padding:40px 24px}
+
+  /* Header */
+  .header{text-align:center;margin-bottom:48px}
+  .badge{display:inline-block;font-family:'Space Mono',monospace;font-size:11px;letter-spacing:3px;
+    text-transform:uppercase;color:var(--accent);border:1px solid rgba(0,229,255,.3);
+    padding:4px 14px;border-radius:999px;margin-bottom:16px}
+  h1{font-size:clamp(28px,5vw,52px);font-weight:800;line-height:1.1;
+    background:linear-gradient(135deg,#fff 30%,var(--accent) 100%);
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+  .header p{margin-top:12px;color:var(--text-muted);font-size:15px}
+
+  /* Mode tabs */
+  .mode-tabs{display:flex;border:1px solid var(--border);border-radius:var(--radius);
+    overflow:hidden;margin-bottom:20px}
+  .mode-tab{flex:1;padding:14px 10px;font-family:'Syne',sans-serif;font-weight:700;
+    font-size:13px;letter-spacing:1px;text-transform:uppercase;cursor:pointer;
+    background:var(--surface2);color:var(--text-muted);border:none;
+    border-right:1px solid var(--border);transition:all .2s}
+  .mode-tab:last-child{border-right:none}
+  .mode-tab.active{background:linear-gradient(135deg,rgba(0,229,255,.12),rgba(124,58,237,.12));color:var(--accent)}
+  .mode-tab.active-mlq{background:linear-gradient(135deg,rgba(245,158,11,.12),rgba(239,68,68,.12));color:#fbbf24}
+
+  /* Cards */
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;
+    padding:24px;margin-bottom:20px;position:relative;overflow:hidden}
+  .card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;
+    background:linear-gradient(90deg,var(--accent2),var(--accent));opacity:.6}
+  .card.mlq-card::before{background:linear-gradient(90deg,#f59e0b,#ef4444,#ec4899);opacity:.8}
+  .card-title{font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase;
+    color:var(--accent);margin-bottom:20px;display:flex;align-items:center;gap:8px}
+  .card-title .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);
+    box-shadow:0 0 8px var(--accent);flex-shrink:0}
+  .card-title.mlq{color:#fbbf24}
+  .card-title.mlq .dot{background:#fbbf24;box-shadow:0 0 8px #fbbf24}
+
+  /* Fields */
+  .config-row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+  .field{display:flex;flex-direction:column;gap:6px;flex:1;min-width:130px}
+  .field label{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;
+    color:var(--text-muted);font-family:'Space Mono',monospace}
+  input,select{background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);
+    color:var(--text);font-family:'Space Mono',monospace;font-size:14px;
+    padding:10px 14px;outline:none;transition:border-color .2s,box-shadow .2s;width:100%}
+  input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,229,255,.1)}
+  select option{background:var(--surface2)}
+
+  /* Buttons */
+  .btn-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;align-items:center}
+  button{font-family:'Syne',sans-serif;font-weight:700;font-size:13px;letter-spacing:1px;
+    text-transform:uppercase;padding:11px 22px;border:none;border-radius:var(--radius);
+    cursor:pointer;transition:all .2s;position:relative;overflow:hidden}
+  button::after{content:'';position:absolute;inset:0;background:#fff;opacity:0;transition:opacity .15s}
+  button:hover::after{opacity:.08}
+  button:active::after{opacity:.15}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  .btn-primary{background:linear-gradient(135deg,#0891b2,var(--accent));color:#000;box-shadow:0 4px 20px rgba(0,229,255,.25)}
+  .btn-secondary{background:linear-gradient(135deg,var(--accent2),#9333ea);color:#fff;box-shadow:0 4px 20px rgba(124,58,237,.25)}
+  .btn-danger{background:linear-gradient(135deg,#b91c1c,var(--danger));color:#fff}
+  .btn-add{background:linear-gradient(135deg,#065f46,var(--success));color:#fff;box-shadow:0 4px 20px rgba(16,185,129,.2)}
+  .btn-mlq{background:linear-gradient(135deg,#92400e,#f59e0b);color:#000}
+  .btn-ghost{background:transparent;border:1px solid var(--border);color:var(--text-muted);padding:7px 12px;font-size:18px;letter-spacing:0}
+  .btn-ghost:hover{border-color:var(--danger);color:var(--danger)}
+  .btn-ghost::after{display:none}
+
+  /* Tables */
+  .table-wrap{overflow-x:auto;border-radius:var(--radius);border:1px solid var(--border)}
+  table{width:100%;border-collapse:collapse;font-family:'Space Mono',monospace;font-size:13px}
+  th{background:var(--surface2);color:var(--accent);padding:12px 16px;text-align:center;
+    font-size:11px;letter-spacing:2px;text-transform:uppercase;font-family:'Syne',sans-serif;
+    font-weight:700;border-bottom:1px solid var(--border)}
+  td{padding:11px 16px;text-align:center;border-bottom:1px solid rgba(30,45,69,.5);color:var(--text)}
+  tr:last-child td{border-bottom:none}
+  tbody tr{transition:background .15s;animation:rowFade .3s ease}
+  tbody tr:hover{background:rgba(0,229,255,.04)}
+  @keyframes rowFade{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:translateX(0)}}
+  .avg-row td{color:var(--accent3)!important;font-weight:700;border-top:2px solid var(--border);font-family:'Syne',sans-serif}
+
+  /* Gantt */
+  .gantt-outer{overflow-x:auto;padding-bottom:8px}
+  #gantt{display:flex;align-items:stretch;min-height:64px;width:max-content;min-width:100%}
+  .gantt-block{min-width:52px;height:64px;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;font-family:'Space Mono',monospace;font-weight:700;font-size:12px;
+    border-right:2px solid rgba(0,0,0,.4);animation:blockSlide .25s ease;flex-shrink:0;position:relative}
+  .gantt-block:last-child{border-right:none}
+  .gantt-block.idle{background:var(--idle);color:var(--text-muted)}
+  .q-label{font-size:9px;opacity:.75;letter-spacing:.5px;margin-top:2px}
+  .queue-strip{position:absolute;bottom:0;left:0;right:0;height:3px}
+  @keyframes blockSlide{from{opacity:0;transform:scaleY(.4)}to{opacity:1;transform:scaleY(1)}}
+  #timeline{display:flex;width:max-content;min-width:100%;margin-top:4px}
+  .time-label{min-width:52px;font-family:'Space Mono',monospace;font-size:10px;
+    color:var(--text-muted);text-align:left;padding-left:2px;flex-shrink:0}
+  .empty-gantt{display:flex;align-items:center;justify-content:center;width:100%;
+    min-height:64px;color:var(--text-muted);font-family:'Space Mono',monospace;
+    font-size:12px;letter-spacing:1px}
+
+  /* Speed slider */
+  .speed-row{display:flex;align-items:center;gap:10px}
+  .speed-row label{font-size:11px;color:var(--text-muted);font-family:'Space Mono',monospace;
+    letter-spacing:1px;white-space:nowrap}
+  input[type=range]{-webkit-appearance:none;height:4px;border-radius:2px;background:var(--border);
+    outline:none;padding:0;border:none;box-shadow:none;width:90px}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;
+    border-radius:50%;background:var(--accent);cursor:pointer;box-shadow:0 0 8px var(--accent)}
+
+  /* Algo info */
+  #algo-info{display:none;margin-top:14px;background:rgba(124,58,237,.1);
+    border:1px solid rgba(124,58,237,.3);border-radius:999px;padding:5px 16px;
+    font-size:12px;color:#c4b5fd;font-family:'Space Mono',monospace}
+
+  /* Toast */
+  #toast{position:fixed;bottom:28px;right:28px;z-index:999;background:var(--surface);
+    border:1px solid var(--danger);color:var(--danger);padding:12px 20px;
+    border-radius:var(--radius);font-size:13px;font-family:'Space Mono',monospace;
+    opacity:0;transform:translateY(20px);transition:all .3s;pointer-events:none;max-width:340px}
+  #toast.show{opacity:1;transform:translateY(0)}
+  #toast.ok{border-color:var(--success);color:var(--success)}
+
+  /* MLQ queue builder */
+  .mlq-queues{display:flex;flex-direction:column;gap:10px;margin-bottom:16px}
+  .mlq-q-row{display:flex;align-items:center;gap:10px;background:var(--surface2);
+    border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;
+    flex-wrap:wrap;position:relative;overflow:hidden}
+  .mlq-q-row::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px}
+  .ql0::before{background:#00e5ff}.ql1::before{background:#7c3aed}
+  .ql2::before{background:#f59e0b}.ql3::before{background:#10b981}
+  .q-badge{font-family:'Space Mono',monospace;font-size:11px;font-weight:700;
+    padding:4px 12px;border-radius:999px;white-space:nowrap;flex-shrink:0}
+  .q-algo-sel{flex:1;min-width:160px}
+  .q-quantum{width:110px;flex-shrink:0}
+  .mlq-legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+  .legend-item{display:flex;align-items:center;gap:6px;font-size:12px;
+    font-family:'Space Mono',monospace;color:var(--text-muted)}
+  .legend-dot{width:10px;height:10px;border-radius:2px;flex-shrink:0}
+
+  /* show/hide sections */
+  .std-only{}.mlq-only{display:none}
+  body.mlq .std-only{display:none}
+  body.mlq .mlq-only{display:block}
+  #proc-queue-field{display:none}
+  body.mlq #proc-queue-field{display:flex}
+</style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <div class="badge">OS Lab Tool</div>
+    <h1>CPU Scheduling<br>Simulator</h1>
+    <p>FCFS &nbsp;·&nbsp; SJF &nbsp;·&nbsp; Priority &nbsp;·&nbsp; Round Robin &nbsp;·&nbsp; Multilevel Queue</p>
+  </div>
+
+  <!-- Mode Switcher -->
+  <div class="mode-tabs">
+    <button class="mode-tab active" id="tab-std" onclick="switchMode('standard')">Standard Algorithms</button>
+    <button class="mode-tab" id="tab-mlq" onclick="switchMode('mlq')">⊞ Multilevel Queue (MLQ)</button>
+  </div>
+
+  <!-- ═══ STANDARD: Algorithm picker ═══ -->
+  <div class="std-only">
+    <div class="card">
+      <div class="card-title"><span class="dot"></span>Algorithm Configuration</div>
+      <div class="config-row">
+        <div class="field" style="min-width:220px">
+          <label>Algorithm</label>
+          <select id="algorithm" onchange="lockAlgo()">
+            <option value="">— Select —</option>
+            <option value="FCFS">FCFS (First Come First Serve)</option>
+            <option value="SJF">SJF — Non-Preemptive</option>
+            <option value="SJF-P">SJF — Preemptive (SRTF)</option>
+            <option value="PRIORITY">Priority — Non-Preemptive</option>
+            <option value="PRIORITY-P">Priority — Preemptive</option>
+            <option value="RR">Round Robin</option>
+          </select>
+        </div>
+        <div class="field" id="quantum-field" style="display:none;max-width:160px">
+          <label>Time Quantum</label>
+          <input type="number" id="quantum" placeholder="e.g. 2" min="1">
+        </div>
+      </div>
+      <div id="algo-info"></div>
+    </div>
+  </div>
+
+  <!-- ═══ MLQ: Queue builder ═══ -->
+  <div class="mlq-only">
+    <div class="card mlq-card">
+      <div class="card-title mlq"><span class="dot"></span>Multilevel Queue Configuration</div>
+      <p style="color:var(--text-muted);font-size:13px;line-height:1.7;margin-bottom:16px">
+        Define up to <strong style="color:var(--text)">4 priority queues</strong>. <strong style="color:#00e5ff">Queue 0</strong> has highest priority and is always served first.
+        Each queue runs its own scheduling algorithm. Processes are permanently assigned to one queue — a higher-priority queue always preempts a lower one.
+      </p>
+      <div class="mlq-queues" id="mlq-queues"></div>
+      <button class="btn-mlq" onclick="addQueue()" id="btn-add-q" style="padding:9px 18px;font-size:12px">+ Add Queue Level</button>
+      <div class="mlq-legend" id="mlq-legend"></div>
+    </div>
+  </div>
+
+  <!-- ═══ Add Process (shared) ═══ -->
+  <div class="card">
+    <div class="card-title"><span class="dot"></span>Add Process</div>
+    <div class="config-row">
+      <div class="field" style="max-width:120px">
+        <label>Process ID</label>
+        <input type="text" id="pid" placeholder="P1">
+      </div>
+      <div class="field" style="max-width:140px">
+        <label>Arrival Time</label>
+        <input type="number" id="arrival" placeholder="0" min="0">
+      </div>
+      <div class="field" style="max-width:130px">
+        <label>Burst Time</label>
+        <input type="number" id="burst" placeholder="5" min="1">
+      </div>
+      <div class="field" id="priority-field" style="display:none;max-width:120px">
+        <label>Priority (↓=high)</label>
+        <input type="number" id="priority" placeholder="1" min="0">
+      </div>
+      <div class="field" id="proc-queue-field" style="max-width:155px">
+        <label>Queue Level</label>
+        <select id="proc-queue"></select>
+      </div>
+      <div class="field" style="max-width:90px;justify-content:flex-end">
+        <label>&nbsp;</label>
+        <button class="btn-add" onclick="addProcess()">+ Add</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Process Table -->
+  <div class="card">
+    <div class="card-title"><span class="dot"></span>Process Queue</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>PID</th><th>Arrival</th><th>Burst</th><th id="col4-head">Priority</th>
+          </tr>
+        </thead>
+        <tbody id="proc-table"></tbody>
+      </table>
+    </div>
+    <div class="btn-row">
+      <button class="btn-primary" onclick="calculate()">▶ Calculate</button>
+      <button class="btn-secondary" onclick="startStepByStep()">⏱ Step-by-Step</button>
+      <div class="speed-row">
+        <label>Speed</label>
+        <input type="range" id="speed" min="100" max="1200" value="600" step="100">
+      </div>
+      <button class="btn-danger" onclick="resetAll()" style="margin-left:auto">✕ Reset</button>
+    </div>
+  </div>
+
+  <!-- Gantt Chart -->
+  <div class="card">
+    <div class="card-title"><span class="dot"></span>Gantt Chart</div>
+    <div class="gantt-outer">
+      <div id="gantt"><div class="empty-gantt">Run simulation to see chart</div></div>
+      <div id="timeline"></div>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div class="card">
+    <div class="card-title"><span class="dot"></span>Scheduling Results</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>PID</th>
+            <th title="Completion Time">CT</th>
+            <th title="Turnaround Time = CT − AT">TAT</th>
+            <th title="Waiting Time = TAT − BT">WT</th>
+            <th title="Response Time = First CPU − AT">RT</th>
+          </tr>
+        </thead>
+        <tbody id="result-table"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+<div id="toast"></div>
+
+<script>
+/* ══════════════ STATE ══════════════ */
+let mode       = 'standard';
+let processes  = [];
+let lockedAlgo = null;
+let ganttSteps = [];
+let stepIndex  = 0;
+let stepTimer  = null;
+let colorMap   = {};
+let colorIdx   = 0;
+let mlqQueues  = [];   // [{algo, quantum}]
+
+const QL_COLORS = ['#00e5ff','#7c3aed','#f59e0b','#10b981'];
+const PROC_COLORS = [
+  '#00e5ff','#7c3aed','#f59e0b','#10b981','#f43f5e',
+  '#3b82f6','#8b5cf6','#ec4899','#14b8a6','#f97316',
+  '#a3e635','#fb7185','#38bdf8','#c084fc'
+];
+const ALGO_DESC = {
+  FCFS:       'Non-preemptive · First Come First Serve · Simple · May cause convoy effect',
+  SJF:        'Non-preemptive · Shortest Burst Time first · Optimal avg wait · Can starve long jobs',
+  'SJF-P':    'Preemptive · Shortest Remaining Time First (SRTF) · Optimal but high context switch cost',
+  PRIORITY:   'Non-preemptive · Lower number = Higher priority · Risk of starvation',
+  'PRIORITY-P':'Preemptive · Preempts on higher-priority arrival · Lower number = Higher priority',
+  RR:         'Preemptive · Fixed time quantum · Fair · Good response time for interactive systems',
+};
+
+/* ══════════════ MODE SWITCH ══════════════ */
+function switchMode(m) {
+  if (processes.length > 0) { toast('Reset before switching modes'); return; }
+  mode = m;
+  document.body.classList.toggle('mlq', m === 'mlq');
+  document.getElementById('tab-std').className = 'mode-tab' + (m==='standard' ? ' active' : '');
+  document.getElementById('tab-mlq').className = 'mode-tab' + (m==='mlq' ? ' active-mlq' : '');
+
+  if (m === 'mlq') {
+    document.getElementById('priority-field').style.display = 'none';
+    document.getElementById('col4-head').textContent = 'Queue';
+    if (mlqQueues.length === 0) { addQueue(); addQueue(); }
+    else renderQueues();
+    syncQueueSelect();
+  } else {
+    document.getElementById('col4-head').textContent = 'Priority';
+  }
+}
+
+/* ══════════════ MLQ QUEUE BUILDER ══════════════ */
+function addQueue() {
+  if (mlqQueues.length >= 4) { toast('Maximum 4 queues'); return; }
+  mlqQueues.push({ algo: 'FCFS', quantum: 2 });
+  renderQueues();
+  syncQueueSelect();
+  document.getElementById('btn-add-q').disabled = mlqQueues.length >= 4;
+}
+
+function removeQueue(i) {
+  if (mlqQueues.length <= 1) { toast('Need at least 1 queue'); return; }
+  mlqQueues.splice(i, 1);
+  renderQueues();
+  syncQueueSelect();
+  document.getElementById('btn-add-q').disabled = mlqQueues.length >= 4;
+}
+
+function renderQueues() {
+  const c = document.getElementById('mlq-queues');
+  c.innerHTML = '';
+  mlqQueues.forEach((q, i) => {
+    const col = QL_COLORS[i];
+    const div = document.createElement('div');
+    div.className = `mlq-q-row ql${i}`;
+    div.innerHTML = `
+      <span class="q-badge" style="background:${col}20;color:${col};border:1px solid ${col}40">
+        Q${i} &nbsp;${i===0?'· HIGHEST':i===mlqQueues.length-1?'· LOWEST':''}
+      </span>
+      <select class="q-algo-sel" onchange="onQAlgo(${i},this.value)">
+        <option value="FCFS"     ${q.algo==='FCFS'    ?'selected':''}>FCFS</option>
+        <option value="RR"       ${q.algo==='RR'      ?'selected':''}>Round Robin</option>
+        <option value="SJF"      ${q.algo==='SJF'     ?'selected':''}>SJF (Non-Preemptive)</option>
+        <option value="PRIORITY" ${q.algo==='PRIORITY'?'selected':''}>Priority (Non-Preemptive)</option>
+      </select>
+      <input class="q-quantum" type="number" min="1" placeholder="Quantum" title="Time Quantum"
+        value="${q.quantum||2}" style="display:${q.algo==='RR'?'block':'none'}"
+        onchange="mlqQueues[${i}].quantum=+this.value">
+      ${mlqQueues.length>1
+        ? `<button class="btn-ghost" onclick="removeQueue(${i})" title="Remove">✕</button>`
+        : ''}
+    `;
+    c.appendChild(div);
+  });
+
+  // legend
+  const leg = document.getElementById('mlq-legend');
+  leg.innerHTML = `<span style="font-size:11px;color:var(--text-muted);font-family:'Space Mono',monospace;letter-spacing:1px;align-self:center">Priority →</span>`;
+  mlqQueues.forEach((q,i) => {
+    leg.innerHTML += `<span class="legend-item">
+      <span class="legend-dot" style="background:${QL_COLORS[i]}"></span>
+      Q${i} / ${q.algo}${q.algo==='RR'?` (q=${q.quantum})`:''}
+    </span>`;
+  });
+}
+
+function onQAlgo(i, val) {
+  mlqQueues[i].algo = val;
+  renderQueues();
+}
+
+function syncQueueSelect() {
+  const sel = document.getElementById('proc-queue');
+  sel.innerHTML = mlqQueues.map((q,i) =>
+    `<option value="${i}">Queue ${i}${i===0?' (Highest)':i===mlqQueues.length-1?' (Lowest)':''}</option>`
+  ).join('');
+}
+
+/* ══════════════ LOCK STANDARD ALGO ══════════════ */
+function lockAlgo() {
+  const val = document.getElementById('algorithm').value;
+  if (!val) return;
+  if (lockedAlgo && lockedAlgo !== val && processes.length > 0) {
+    toast('Reset before changing algorithm');
+    document.getElementById('algorithm').value = lockedAlgo;
+    return;
+  }
+  lockedAlgo = val;
+  document.getElementById('algorithm').disabled = true;
+  document.getElementById('quantum-field').style.display = val==='RR' ? 'flex' : 'none';
+  const pf = document.getElementById('priority-field');
+  pf.style.display = val.includes('PRIORITY') ? 'flex' : 'none';
+  document.getElementById('col4-head').textContent = val.includes('PRIORITY') ? 'Priority' : '—';
+  const ai = document.getElementById('algo-info');
+  ai.style.display = 'block';
+  ai.textContent = ALGO_DESC[val] || '';
+}
+
+/* ══════════════ ADD PROCESS ══════════════ */
+function pidColor(pid) {
+  if (!colorMap[pid]) { colorMap[pid] = PROC_COLORS[colorIdx++ % PROC_COLORS.length]; }
+  return colorMap[pid];
+}
+
+function addProcess() {
+  const pidV  = document.getElementById('pid').value.trim();
+  const atV   = document.getElementById('arrival').value;
+  const btV   = document.getElementById('burst').value;
+  const prV   = document.getElementById('priority').value;
+  const qL    = parseInt(document.getElementById('proc-queue').value)||0;
+
+  if (mode==='standard' && !lockedAlgo) { toast('Select an algorithm first'); return; }
+  if (mode==='mlq' && mlqQueues.length===0) { toast('Add at least one queue'); return; }
+  if (!pidV)                   { toast('Enter a Process ID'); return; }
+  if (atV===''||isNaN(+atV)||+atV<0) { toast('Invalid arrival time'); return; }
+  if (!btV||+btV<=0)           { toast('Burst time must be > 0'); return; }
+  if (mode==='standard' && lockedAlgo&&lockedAlgo.includes('PRIORITY') && prV==='')
+    { toast('Enter priority value'); return; }
+
+  const col = pidColor(pidV);
+  const p = { pid:pidV, at:+atV, bt:+btV, pr:prV!==''?+prV:0,
+               rt:+btV, start:-1, ct:0, color:col,
+               qLevel: mode==='mlq' ? qL : 0 };
+  processes.push(p);
+
+  let col4;
+  if (mode==='mlq') {
+    col4 = `<span style="background:${QL_COLORS[qL]}20;color:${QL_COLORS[qL]};border:1px solid ${QL_COLORS[qL]}40;border-radius:999px;padding:2px 8px;font-size:11px">Q${qL}</span>`;
+  } else {
+    col4 = (lockedAlgo&&lockedAlgo.includes('PRIORITY')) ? p.pr : '—';
+  }
+
+  document.getElementById('proc-table').innerHTML +=
+    `<tr>
+      <td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${col};margin-right:6px;vertical-align:middle"></span>${pidV}</td>
+      <td>${p.at}</td><td>${p.bt}</td><td>${col4}</td>
+    </tr>`;
+
+  const m = pidV.match(/^([A-Za-z]+)(\d+)$/);
+  if (m) document.getElementById('pid').value = m[1]+(+m[2]+1);
+  document.getElementById('arrival').value='';
+  document.getElementById('burst').value='';
+  document.getElementById('priority').value='';
+}
+
+/* ══════════════ CALCULATE ══════════════ */
+function deepCopy(arr) { return arr.map(p=>({...p})); }
+
+function calculate() {
+  if (!processes.length) { toast('Add at least one process'); return; }
+  if (mode==='standard') {
+    if (!lockedAlgo) { toast('Select an algorithm'); return; }
+    if (lockedAlgo==='RR' && !document.getElementById('quantum').value) { toast('Enter time quantum'); return; }
+  }
+
+  const ps = deepCopy(processes);
+  ganttSteps = [];
+
+  if (mode==='mlq') runMLQ(ps);
+  else {
+    const q = +document.getElementById('quantum').value;
+    if (lockedAlgo==='FCFS')       runFCFS(ps);
+    else if (lockedAlgo==='SJF')   runSJF(ps);
+    else if (lockedAlgo==='SJF-P') runSJFP(ps);
+    else if (lockedAlgo==='PRIORITY')   runPRIO(ps);
+    else if (lockedAlgo==='PRIORITY-P') runPRIOP(ps);
+    else if (lockedAlgo==='RR')    runRR(ps, q, -1);
+  }
+
+  // sync results back
+  ps.forEach(cp => {
+    const orig = processes.find(p=>p.pid===cp.pid&&p.at===cp.at&&p.bt===cp.bt);
+    if (orig) { orig.ct=cp.ct; orig.start=cp.start; }
+  });
+
+  drawGantt();
+  showResults();
+}
+
+/* ══════════════ SCHEDULERS ══════════════ */
+function push(pid, color, ql=-1) {
+  ganttSteps.push({ pid, color, ql, qlColor: ql>=0 ? QL_COLORS[ql] : null });
+}
+
+/* FCFS */
+function runFCFS(ps) {
+  let t=0;
+  ps.sort((a,b)=>a.at-b.at);
+  for (const p of ps) {
+    if (t<p.at) { for (let i=t;i<p.at;i++) push('IDLE',null); t=p.at; }
+    p.start=t;
+    for (let i=0;i<p.bt;i++) push(p.pid,p.color);
+    t+=p.bt; p.ct=t; p.rt=0;
+  }
+}
+
+/* SJF Non-Preemptive */
+function runSJF(ps) {
+  let t=0,done=0,n=ps.length;
+  const fin=new Set();
+  while (done<n) {
+    const rdy=ps.filter(p=>p.at<=t&&!fin.has(p.pid+'|'+p.at));
+    if (!rdy.length) { push('IDLE',null); t++; continue; }
+    rdy.sort((a,b)=>a.bt-b.bt||a.at-b.at);
+    const c=rdy[0]; c.start=t;
+    for (let i=0;i<c.bt;i++) push(c.pid,c.color);
+    t+=c.bt; c.ct=t; c.rt=0; fin.add(c.pid+'|'+c.at); done++;
+  }
+}
+
+/* SJF Preemptive */
+function runSJFP(ps) {
+  let t=0,done=0,n=ps.length;
+  while (done<n) {
+    const rdy=ps.filter(p=>p.at<=t&&p.rt>0);
+    if (!rdy.length) { push('IDLE',null); t++; continue; }
+    rdy.sort((a,b)=>a.rt-b.rt||a.at-b.at);
+    const c=rdy[0];
+    if (c.start===-1) c.start=t;
+    push(c.pid,c.color); c.rt--; t++;
+    if (c.rt===0) { c.ct=t; done++; }
+  }
+}
+
+/* Priority Non-Preemptive */
+function runPRIO(ps) {
+  let t=0,done=0,n=ps.length;
+  const fin=new Set();
+  while (done<n) {
+    const rdy=ps.filter(p=>p.at<=t&&!fin.has(p.pid+'|'+p.at));
+    if (!rdy.length) { push('IDLE',null); t++; continue; }
+    rdy.sort((a,b)=>a.pr-b.pr||a.at-b.at||a.bt-b.bt);
+    const c=rdy[0]; c.start=t;
+    for (let i=0;i<c.bt;i++) push(c.pid,c.color);
+    t+=c.bt; c.ct=t; c.rt=0; fin.add(c.pid+'|'+c.at); done++;
+  }
+}
+
+/* Priority Preemptive */
+function runPRIOP(ps) {
+  let t=0,done=0,n=ps.length;
+  while (done<n) {
+    const rdy=ps.filter(p=>p.at<=t&&p.rt>0);
+    if (!rdy.length) { push('IDLE',null); t++; continue; }
+    rdy.sort((a,b)=>a.pr-b.pr||a.at-b.at);
+    const c=rdy[0];
+    if (c.start===-1) c.start=t;
+    push(c.pid,c.color); c.rt--; t++;
+    if (c.rt===0) { c.ct=t; done++; }
+  }
+}
+
+/* Round Robin — ql: queue level label (-1 = standalone) */
+function runRR(ps, quantum, ql) {
+  let t=0,done=0,n=ps.length;
+  const srt=[...ps].sort((a,b)=>a.at-b.at);
+  const queue=[];
+  let ni=0;
+  while (ni<srt.length && srt[ni].at<=t) queue.push(srt[ni++]);
+  while (done<n) {
+    if (!queue.length) {
+      push('IDLE',null,ql); t++;
+      while (ni<srt.length&&srt[ni].at<=t) queue.push(srt[ni++]);
+      continue;
+    }
+    const c=queue.shift();
+    if (c.start===-1) c.start=t;
+    const q=Math.min(quantum,c.rt);
+    for (let i=0;i<q;i++) push(c.pid,c.color,ql);
+    t+=q; c.rt-=q;
+    while (ni<srt.length&&srt[ni].at<=t) queue.push(srt[ni++]);
+    if (c.rt===0) { c.ct=t; done++; } else queue.push(c);
+  }
+}
+
+/* ══════════════ MLQ SCHEDULER ══════════════
+   Simple tick-by-tick approach:
+   Every tick → find highest-priority queue (Q0 first) that has a ready process
+   → run ONE tick of that queue's algorithm.
+   RR: track per-queue (currentProcess, ticksRan) so quantum is respected.
+   Non-preemptive within-queue (FCFS/SJF/Priority): once a process is chosen
+   for a queue, it keeps running ONLY if no higher queue became ready.
+   This is standard MLQ: strict preemption between queues, own algo within.
+══════════════════════════════════════════ */
+function runMLQ(ps) {
+  const nQ = mlqQueues.length;
+  const n  = ps.length;
+  let t = 0, done = 0;
+
+  // Per-queue state for non-preemptive algos: lock current process until done
+  // (but a higher queue can still preempt between queues)
+  const qLocked = Array(nQ).fill(null); // currently locked process for non-preemptive queues
+
+  // Per-queue RR state: FIFO queue + ticks-ran counter for current process
+  const rrFifo     = Array.from({length:nQ}, ()=>[]);
+  const rrInQueue  = Array.from({length:nQ}, ()=>new Set()); // track by pid+at
+  const rrTicks    = Array(nQ).fill(0); // ticks run so far for head of RR queue
+
+  function getReady(qi) {
+    return ps.filter(p => p.qLevel===qi && p.at<=t && p.rt>0);
+  }
+
+  // Enqueue newly arrived processes into RR fifos
+  function syncRR(qi) {
+    const fifo = rrFifo[qi], inQ = rrInQueue[qi];
+    getReady(qi).forEach(p => {
+      const key = p.pid+'|'+p.at;
+      if (!inQ.has(key)) { fifo.push(p); inQ.add(key); }
+    });
+  }
+
+  const maxT = ps.reduce((s,p)=>s+p.bt,0) + n*10 + 50;
+
+  while (done < n && t < maxT) {
+    // Find highest-priority queue with a ready process
+    let ql = -1;
+    for (let qi=0; qi<nQ; qi++) {
+      if (getReady(qi).length > 0) { ql = qi; break; }
+    }
+    if (ql === -1) { push('IDLE', null, -1); t++; continue; }
+
+    const qDef = mlqQueues[ql];
+
+    // ── If a lower-priority queue had a locked process, release it (preempted by higher queue)
+    for (let qi=ql+1; qi<nQ; qi++) qLocked[qi] = null;
+
+    if (qDef.algo === 'RR') {
+      syncRR(ql);
+      const fifo = rrFifo[ql];
+      if (!fifo.length) { push('IDLE', null, ql); t++; continue; }
+
+      const c = fifo[0];
+      if (c.start === -1) c.start = t;
+      push(c.pid, c.color, ql);
+      c.rt--; t++; rrTicks[ql]++;
+
+      const quantum = qDef.quantum || 2;
+      if (c.rt === 0) {
+        // finished
+        c.ct = t; done++;
+        fifo.shift(); rrTicks[ql] = 0;
+      } else if (rrTicks[ql] >= quantum) {
+        // quantum expired — rotate to back
+        fifo.shift(); fifo.push(c); rrTicks[ql] = 0;
+      }
+      // else: keep running same process next tick (if still highest queue)
+
+    } else {
+      // Non-preemptive within queue: FCFS / SJF / Priority
+      // Pick (or reuse locked) process
+      let c = qLocked[ql];
+      if (!c || c.rt === 0) {
+        // Choose next process according to queue algorithm
+        const rdy = getReady(ql);
+        if (!rdy.length) { push('IDLE', null, ql); t++; continue; }
+        if (qDef.algo === 'FCFS')     rdy.sort((a,b)=>a.at-b.at);
+        else if (qDef.algo === 'SJF') rdy.sort((a,b)=>a.bt-b.bt||a.at-b.at);
+        else if (qDef.algo === 'PRIORITY') rdy.sort((a,b)=>a.pr-b.pr||a.at-b.at);
+        c = rdy[0];
+        qLocked[ql] = c;
+      }
+      if (c.start === -1) c.start = t;
+      push(c.pid, c.color, ql);
+      c.rt--; t++;
+      if (c.rt === 0) { c.ct = t; done++; qLocked[ql] = null; }
+    }
+  }
+}
+
+/* ══════════════ GANTT ══════════════ */
+function drawGantt() {
+  const g=document.getElementById('gantt');
+  const tl=document.getElementById('timeline');
+  g.innerHTML=''; tl.innerHTML='';
+  ganttSteps.forEach((s,i)=>{ g.appendChild(mkBlock(s)); tl.appendChild(mkTime(i)); });
+  const end=document.createElement('div');
+  end.className='time-label'; end.textContent=ganttSteps.length;
+  tl.appendChild(end);
+}
+
+function mkBlock(s) {
+  const b=document.createElement('div');
+  b.className='gantt-block'+(s.pid==='IDLE'?' idle':'');
+  b.textContent=s.pid;
+  if (s.pid!=='IDLE'&&s.color) {
+    b.style.background=s.color+'18';
+    b.style.borderTop='3px solid '+s.color;
+    b.style.color=s.color;
+  }
+  if (s.ql>=0&&s.qlColor) {
+    // colored strip at bottom showing queue level
+    const strip=document.createElement('div');
+    strip.className='queue-strip';
+    strip.style.background=s.qlColor;
+    b.appendChild(strip);
+    // queue label
+    const ql=document.createElement('div');
+    ql.className='q-label';
+    ql.textContent='Q'+s.ql;
+    ql.style.color=s.qlColor;
+    b.appendChild(ql);
+    b.style.height='76px';
+  }
+  return b;
+}
+
+function mkTime(i) {
+  const d=document.createElement('div');
+  d.className='time-label'; d.textContent=i;
+  return d;
+}
+
+/* ══════════════ STEP-BY-STEP ══════════════ */
+function startStepByStep() {
+  if (!ganttSteps.length) { toast('Calculate first'); return; }
+  clearInterval(stepTimer);
+  document.getElementById('gantt').innerHTML='';
+  document.getElementById('timeline').innerHTML='';
+  stepIndex=0;
+  const delay=1300-+document.getElementById('speed').value;
+  stepTimer=setInterval(()=>{
+    if (stepIndex>=ganttSteps.length) {
+      const end=document.createElement('div');
+      end.className='time-label'; end.textContent=ganttSteps.length;
+      document.getElementById('timeline').appendChild(end);
+      clearInterval(stepTimer); return;
+    }
+    document.getElementById('gantt').appendChild(mkBlock(ganttSteps[stepIndex]));
+    document.getElementById('timeline').appendChild(mkTime(stepIndex));
+    stepIndex++;
+  }, delay);
+}
+
+/* ══════════════ RESULTS ══════════════ */
+function showResults() {
+  const tb=document.getElementById('result-table');
+  tb.innerHTML='';
+  let tTAT=0,tWT=0,tRT=0;
+  processes.forEach(p=>{
+    const tat=p.ct-p.at, wt=tat-p.bt, rt=p.start-p.at;
+    tTAT+=tat; tWT+=wt; tRT+=rt;
+    const col=p.color||'#aaa';
+    const qb = mode==='mlq'
+      ? `<span style="font-size:10px;background:${QL_COLORS[p.qLevel]}20;color:${QL_COLORS[p.qLevel]};border:1px solid ${QL_COLORS[p.qLevel]}40;border-radius:999px;padding:1px 7px;margin-left:5px">Q${p.qLevel}</span>`
+      : '';
+    tb.innerHTML+=`<tr>
+      <td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${col};margin-right:6px;vertical-align:middle"></span>${p.pid}${qb}</td>
+      <td>${p.ct}</td><td>${tat}</td><td>${wt}</td><td>${rt}</td>
+    </tr>`;
+  });
+  const n=processes.length;
+  tb.innerHTML+=`<tr class="avg-row"><td>AVG</td><td>—</td>
+    <td>${(tTAT/n).toFixed(2)}</td><td>${(tWT/n).toFixed(2)}</td><td>${(tRT/n).toFixed(2)}</td></tr>`;
+}
+
+/* ══════════════ RESET ══════════════ */
+function resetAll() {
+  clearInterval(stepTimer);
+  processes=[]; ganttSteps=[]; lockedAlgo=null;
+  colorMap={}; colorIdx=0; stepIndex=0; mlqQueues=[];
+
+  document.getElementById('algorithm').disabled=false;
+  document.getElementById('algorithm').value='';
+  document.getElementById('quantum').value='';
+  document.getElementById('quantum-field').style.display='none';
+  document.getElementById('priority-field').style.display='none';
+  document.getElementById('algo-info').style.display='none';
+  document.getElementById('pid').value='';
+  document.getElementById('arrival').value='';
+  document.getElementById('burst').value='';
+  document.getElementById('priority').value='';
+  document.getElementById('proc-table').innerHTML='';
+  document.getElementById('result-table').innerHTML='';
+  document.getElementById('gantt').innerHTML='<div class="empty-gantt">Run simulation to see chart</div>';
+  document.getElementById('timeline').innerHTML='';
+  document.getElementById('col4-head').textContent = mode==='mlq' ? 'Queue' : 'Priority';
+
+  if (mode==='mlq') {
+    addQueue(); addQueue();
+    syncQueueSelect();
+  }
+  document.getElementById('btn-add-q').disabled=false;
+}
+
+/* ══════════════ TOAST ══════════════ */
+function toast(msg,type='err') {
+  const el=document.getElementById('toast');
+  el.textContent=msg;
+  el.className='show'+(type==='ok'?' ok':'');
+  clearTimeout(el._t);
+  el._t=setTimeout(()=>el.className='',2800);
+}
+
+document.addEventListener('keydown',e=>{ if(e.key==='Enter') addProcess(); });
+</script>
+</body>
+</html>
